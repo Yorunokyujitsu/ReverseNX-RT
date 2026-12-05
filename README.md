@@ -56,3 +56,9 @@ A: Atmosphere 0.12.0 with new options for cheat engine bringed bug that causes s
 - https://github.com/masagrator/SaltyNX/releases
 - https://github.com/WerWolv/nx-ovlloader
 - https://github.com/WerWolv/Tesla-Menu
+
+## Overlay localization
+
+The overlay loads translations from `sdmc:/config/ReverseNX-RT/lang/<language>.json` using the language selected in Ultrahand. Supported languages: `de`, `en`, `es`, `fr`, `it`, `ja`, `ko`, `nl`, `pt`, `ru`, `zh-hans`, `zh-hant`. Missing entries use the original English UI text. `make all` copies these files into `Out/config/ReverseNX-RT/lang/`.
+
+The manual GitHub Actions workflow builds the overlay and publishes `ReverseNX-RT.zip` as a latest release or prerelease.
