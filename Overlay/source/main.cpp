@@ -16,8 +16,8 @@ bool plugin = true;
 char saveChar[32];
 char DockedChar[32];
 char SystemChar[32];
-char HandheldDDR[32];
-char DockedDDR[32];
+std::string HandheldDDR;
+std::string DockedDDR;
 uint64_t PID = 0;
 Handle remoteSharedMemory = 1;
 SharedMemory _sharedmemory = {};
@@ -36,6 +36,17 @@ enum res_mode {
 };
 
 std::pair<int, int> resolutions[] = {{0 ,0}, {854, 480}, {960, 540}, {1120, 630}, {1280, 720}, {1440, 810}, {1600, 900}, {1920, 1080}};
+
+// Translate the fixed DDR label before adding the runtime resolution.
+static std::string formatDDR(const char* label, const std::pair<int, int>& resolution) {
+    std::string text = label;
+    {
+        std::shared_lock<std::shared_mutex> lock(tsl::gfx::s_translationCacheMutex);
+        const auto it = ult::translationCache.find(label);
+        if (it != ult::translationCache.end()) text = it->second;
+    }
+    return text + std::to_string(resolution.first) + "x" + std::to_string(resolution.second);
+}
 
 struct Shared {
 	uint32_t MAGIC;
@@ -212,38 +223,38 @@ public:
 		
 		list->addItem(new tsl::elm::CustomDrawer([](tsl::gfx::Renderer *renderer, s32 x, s32 y, s32 w, s32 h) {
 			if (!SaltySD) {
-				renderer->drawString("SaltyNX is not working!", false, x+7, y+50, 20, renderer->a(0xF33F));
+				renderer->drawString("SaltyNX is not working!", false, x+7, y+50, 20, renderer->a(tsl::warningTextColor));
 			}
 			else if (!check) {
 				if (closed) {
-					renderer->drawString("Game was closed! Overlay disabled!", false, x+7, y+20, 19, renderer->a(0xF33F));
+					renderer->drawString("Game was closed! Overlay disabled!", false, x+7, y+20, 19, renderer->a(tsl::warningTextColor));
 				}
 				else {
-					renderer->drawString("Game is not running! Overlay disabled!", false, x+7, y+20, 19, renderer->a(0xF33F));
+					renderer->drawString("Game is not running! Overlay disabled!", false, x+7, y+20, 19, renderer->a(tsl::warningTextColor));
 				}
 			}
 			else if (!PluginRunning) {
-				renderer->drawString("Game is running.", false, x+7, y+20, 20, renderer->a(0xFFFF));
-				renderer->drawString("ReverseNX-RT is not running!", false, x+7, y+40, 20, renderer->a(0xF33F));
+				renderer->drawString("Game is running.", false, x+7, y+20, 20, renderer->a(tsl::sectionTextColor));
+				renderer->drawString("ReverseNX-RT is not running!", false, x+7, y+40, 20, renderer->a(tsl::warningTextColor));
 			}
 			else {
-				renderer->drawString("ReverseNX-RT is running.", false, x+7, y+20, 20, renderer->a(0xFFFF));
-				if (!(ReverseNX_RT->pluginActive)) renderer->drawString("Game didn't check any mode!", false, x+7, y+40, 18, renderer->a(0xF33F));
+				renderer->drawString("ReverseNX-RT is running.", false, x+7, y+20, 20, renderer->a(tsl::sectionTextColor));
+				if (!(ReverseNX_RT->pluginActive)) renderer->drawString("Game didn't check any mode!", false, x+7, y+40, 18, renderer->a(tsl::warningTextColor));
 				else {
-					renderer->drawString(SystemChar, false, x+7, y+42, 20, renderer->a(0xFFFF));
-					renderer->drawString(DockedChar, false, x+7, y+64, 20, renderer->a(0xFFFF));
+					renderer->drawString(SystemChar, false, x+7, y+42, 20, renderer->a(tsl::sectionTextColor));
+					renderer->drawString(DockedChar, false, x+7, y+64, 20, renderer->a(tsl::sectionTextColor));
 					if (!(ReverseNX_RT->def)) {
 						if (ReverseNX_RT->wasDDRused) {
-							renderer->drawString(HandheldDDR, false, x+7, y+86, 20, renderer->a(0xFFFF));
-							renderer->drawString(DockedDDR, false, x+7, y+108, 20, renderer->a(0xFFFF));
+							renderer->drawString(HandheldDDR, false, x+7, y+86, 20, renderer->a(tsl::sectionTextColor));
+							renderer->drawString(DockedDDR, false, x+7, y+108, 20, renderer->a(tsl::sectionTextColor));
 						}
 						else {
-							renderer->drawString("Default Display Resolution", false, x+7, y+86, 20, renderer->a(0xFFFF));
-							renderer->drawString("was not checked!", false, x+7, y+108, 20, renderer->a(0xFFFF));							
+							renderer->drawString("Default Display Resolution", false, x+7, y+86, 20, renderer->a(tsl::sectionTextColor));
+							renderer->drawString("was not checked!", false, x+7, y+108, 20, renderer->a(tsl::sectionTextColor));
 						}
 					}
 				}
-				renderer->drawString(saveChar, false, x+7, y+130, 20, renderer->a(0xFFFF));
+				renderer->drawString(saveChar, false, x+7, y+130, 20, renderer->a(tsl::sectionTextColor));
 			}
 	}), 150);
 
@@ -349,10 +360,10 @@ public:
 					else sprintf(DockedChar, "Mode: Fake Handheld");
 				}
 
-				if (!ReverseNX_RT->res.handheld_res) strcpy(HandheldDDR, "Handheld DDR: Default");
-				else snprintf(HandheldDDR, sizeof(HandheldDDR), "Handheld DDR: %dx%d", resolutions[ReverseNX_RT->res.handheld_res].first, resolutions[ReverseNX_RT->res.handheld_res].second);
-				if (!ReverseNX_RT->res.docked_res) strcpy(DockedDDR, "Docked DDR: Default");
-				else snprintf(DockedDDR, sizeof(DockedDDR), "Docked DDR: %dx%d", resolutions[ReverseNX_RT->res.docked_res].first, resolutions[ReverseNX_RT->res.docked_res].second);
+				if (!ReverseNX_RT->res.handheld_res) HandheldDDR = "Handheld DDR: Default";
+				else HandheldDDR = formatDDR("Handheld DDR: ", resolutions[ReverseNX_RT->res.handheld_res]);
+				if (!ReverseNX_RT->res.docked_res) DockedDDR = "Docked DDR: Default";
+				else DockedDDR = formatDDR("Docked DDR: ", resolutions[ReverseNX_RT->res.docked_res]);
 			}
 			else i++;
 		}
